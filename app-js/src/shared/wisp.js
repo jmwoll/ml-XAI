@@ -333,6 +333,137 @@
         };
     }
 
+    // --------------------------------------------------- diagnostic verdict
+
+    /**
+     * Produce a plain-language diagnostic verdict linking predictive quality
+     * and WISP Δ-attribution alignment (Papers I & II).
+     *
+     * @param {any} analysis output of analyse()
+     * @param {any} [evaluation] job result.evaluation
+     * @returns {{level: "good" | "caution" | "warning", headline: string, reasons: string[], population: string}}
+     */
+    function diagnose(analysis, evaluation) {
+        const reasons = [];
+        const hasEnoughTest = analysis && analysis.test && analysis.test.nPairs >= 10;
+        const pop = hasEnoughTest ? analysis.test : analysis.all;
+        const popLabel = hasEnoughTest
+            ? `test-set pairs (n = ${pop.nPairs})`
+            : `all pairs (n = ${pop ? pop.nPairs : 0}; fewer than 10 held-out test pairs)`;
+
+        if (!pop || !pop.nPairs) {
+            return {
+                level: "caution",
+                headline: "Insufficient matched pairs for a reliable verdict",
+                reasons: ["No matched molecular pairs survived analysis."],
+                population: popLabel,
+            };
+        }
+
+        // 1. Check underlying model predictive performance (Paper I gate).
+        let modelWeak = false;
+        if (evaluation) {
+            if (evaluation.classification) {
+                const f1 = evaluation.classification.f1;
+                const acc = evaluation.classification.accuracy;
+                if (Number.isFinite(f1) && f1 < 0.65) {
+                    modelWeak = true;
+                    reasons.push(
+                        `Weak test classification performance (F1 = ${f1.toFixed(2)}, accuracy = ${acc.toFixed(2)}): ` +
+                            `Paper I shows atom attributions only reflect real chemistry when the model itself predicts accurately.`
+                    );
+                }
+            } else if (evaluation.metrics) {
+                const r2 = evaluation.metrics.r2;
+                if (Number.isFinite(r2) && r2 < 0.5) {
+                    modelWeak = true;
+                    reasons.push(
+                        `Low test predictive accuracy (r² = ${r2.toFixed(2)}): ` +
+                            `Paper I shows explanations cannot be trusted to reflect chemistry until the model predicts reliably.`
+                    );
+                }
+            }
+        }
+
+        const r2Var = pop.r2.predictionFragment;
+        const r2Whole = pop.r2.predictionWhole;
+        const accVar = pop.accuracy.fragment;
+        const r2Exp = pop.r2.targetWhole;
+        const constStd = analysis.all && analysis.all.constant ? analysis.all.constant.std : NaN;
+
+        const weakAlignment =
+            (Number.isFinite(r2Var) && r2Var < 0.35) || (Number.isFinite(accVar) && accVar < 0.65);
+        const strongAlignment =
+            Number.isFinite(r2Var) && r2Var >= 0.65 && Number.isFinite(accVar) && accVar >= 0.75;
+        const nonLocalGap =
+            Number.isFinite(r2Whole) && Number.isFinite(r2Var) && r2Whole - r2Var >= 0.15;
+
+        if (weakAlignment) {
+            reasons.push(
+                `Low variable-part alignment on ${popLabel} (r² = ${Number.isFinite(r2Var) ? r2Var.toFixed(2) : "n/a"}, ` +
+                    `sign accuracy = ${Number.isFinite(accVar) ? (accVar * 100).toFixed(1) + "%" : "n/a"}): ` +
+                    `the attributions do not consistently follow the model's predicted MMP changes — watch for shortcut learning or an unsuitable attribution method (Paper II).`
+            );
+        } else if (strongAlignment) {
+            reasons.push(
+                `Strong variable-part faithfulness on ${popLabel} (r² = ${r2Var.toFixed(2)}, sign accuracy = ${(accVar * 100).toFixed(1)}%).`
+            );
+        } else {
+            reasons.push(
+                `Moderate variable-part alignment on ${popLabel} (r² = ${Number.isFinite(r2Var) ? r2Var.toFixed(2) : "n/a"}, ` +
+                    `sign accuracy = ${Number.isFinite(accVar) ? (accVar * 100).toFixed(1) + "%" : "n/a"}).`
+            );
+        }
+
+        if (nonLocalGap) {
+            reasons.push(
+                `Whole-molecule r² (${r2Whole.toFixed(2)}) exceeds variable-part r² (${r2Var.toFixed(2)}) by ${(r2Whole - r2Var).toFixed(2)} — ` +
+                    `attribution shifts spill into the shared constant part of the molecule.`
+            );
+        }
+
+        if (Number.isFinite(r2Exp) && r2Exp < 0.35 && !modelWeak && strongAlignment) {
+            reasons.push(
+                `Explanations follow the model well, but experimental Δreference alignment is low (r² = ${r2Exp.toFixed(2)}) — check experimental noise or test-set coverage.`
+            );
+        }
+
+        if (Number.isFinite(constStd)) {
+            reasons.push(`Constant-part spread σ = ${constStd.toFixed(2)} (smaller values indicate cleaner localisation onto the variable fragment).`);
+        }
+
+        if (modelWeak) {
+            return {
+                level: "warning",
+                headline: "Caution: underlying model accuracy is too low for reliable chemical explanations",
+                reasons,
+                population: popLabel,
+            };
+        }
+        if (weakAlignment) {
+            return {
+                level: "warning",
+                headline: "Warning: explanations poorly track MMP changes (possible shortcut learning)",
+                reasons,
+                population: popLabel,
+            };
+        }
+        if (strongAlignment && !nonLocalGap) {
+            return {
+                level: "good",
+                headline: "Explanations faithfully track local structure–property changes",
+                reasons,
+                population: popLabel,
+            };
+        }
+        return {
+            level: "caution",
+            headline: "Partial or non-local explanation alignment",
+            reasons,
+            population: popLabel,
+        };
+    }
+
     WISP.wisp = {
         HIST_BINS,
         sumFinite,
@@ -346,5 +477,6 @@
         pairRows,
         metricsFor,
         analyse,
+        diagnose,
     };
 })(typeof self !== "undefined" ? self : globalThis);

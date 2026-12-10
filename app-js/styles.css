@@ -846,3 +846,44 @@ ul.gallery > li .mol-id {
 #tooltip .hc-pair { display: flex; align-items: center; margin-top: 4px; }
 #tooltip .hc-mol svg,
 #tooltip .hc-pair svg { width: 140px; height: 140px; }
+
+/* ---------- WISP diagnostic verdict ---------- */
+
+.verdict-card {
+    background: #fff;
+    border-radius: 5px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border-left: 5px solid #2c63e7;
+}
+
+.verdict-good {
+    border-left-color: #1e7e34;
+    background: #f4fbf6;
+}
+
+.verdict-caution {
+    border-left-color: #d98a00;
+    background: #fffaf0;
+}
+
+.verdict-warning {
+    border-left-color: #b0182d;
+    background: #fdf3f4;
+}
+
+.verdict-head {
+    font-weight: 700;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.verdict-reasons {
+    font-size: 12px;
+    line-height: 1.45;
+    padding-left: 18px;
+}
+
+.verdict-reasons li {
+    margin-bottom: 3px;
+}

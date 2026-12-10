@@ -402,6 +402,7 @@ function offerAnalysis(host, inputs) {
                 targets: new Map(inputs.targets),
                 testIds: new Set(inputs.testIds),
             });
+            const verdict = WISP.wisp.diagnose(analysis, wispResult.evaluation);
 
             wispSummary = {
                 taskType: wispResult.taskType,
@@ -415,6 +416,7 @@ function offerAnalysis(host, inputs) {
                 mixed: analysis.mixed,
                 all: analysis.all,
                 rows: analysis.rows,
+                verdict,
             };
             renderWisp(wispResult);
         } catch (err) {
@@ -479,6 +481,10 @@ export function renderWisp(result, attributionService) {
         "faithful, the change they imply should track the change the model actually predicts — " +
         "and the atoms the two molecules share should explain none of it.";
     host.appendChild(intro);
+
+    if (s.verdict) {
+        host.appendChild(verdictCard(s.verdict));
+    }
 
     const grid = document.createElement("div");
     grid.style.display = "flex";
@@ -806,5 +812,26 @@ function statCard(heading, rows) {
         line.append(l, v);
         card.appendChild(line);
     }
+    return card;
+}
+
+/** Diagnostic verdict banner summarising model & explanation faithfulness. */
+function verdictCard(verdict) {
+    const card = document.createElement("div");
+    card.className = `verdict-card verdict-${verdict.level}`;
+
+    const head = document.createElement("p");
+    head.className = "verdict-head";
+    head.textContent = verdict.headline;
+    card.appendChild(head);
+
+    const list = document.createElement("ul");
+    list.className = "verdict-reasons";
+    for (const reason of verdict.reasons || []) {
+        const li = document.createElement("li");
+        li.textContent = reason;
+        list.appendChild(li);
+    }
+    card.appendChild(list);
     return card;
 }

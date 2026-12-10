@@ -296,4 +296,27 @@
         ok(Number.isNaN(out.all.accuracy.whole));
         ok(Number.isNaN(out.mixed.r2.predictionWhole), "an empty mixed group too");
     });
+
+    group("wisp / verdict");
+
+    test("diagnose distinguishes faithful, weak-model, and shortcut-learning regimes", () => {
+        const f = perfectPairs(15, 0);
+        const goodAnalysis = wisp.analyse(f.pairs, f.ctx);
+        eq(wisp.diagnose(goodAnalysis, { metrics: { r2: 0.85 } }).level, "good");
+        eq(wisp.diagnose(goodAnalysis, { metrics: { r2: 0.2 } }).level, "warning");
+
+        // Strong model, alternating attributions -> shortcut warning
+        const badCtx = {
+            attributions: new Map(),
+            predictions: f.ctx.predictions,
+            targets: f.ctx.targets,
+            testIds: f.ctx.testIds,
+        };
+        for (let i = 0; i < 15; i++) {
+            badCtx.attributions.set(`a${i}`, [i % 2 ? -1 : 1]);
+            badCtx.attributions.set(`b${i}`, [0]);
+        }
+        const badAnalysis = wisp.analyse(f.pairs, badCtx);
+        eq(wisp.diagnose(badAnalysis, { metrics: { r2: 0.9 } }).level, "warning");
+    });
 })();
